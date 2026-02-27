@@ -44,11 +44,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SESSION['user_id'])) {
         
         // ዋናው ለውጥ እዚህ ጋር ነው፡ ምርቱ ሲታዘዝ ትራንስፖርት እንዲፈልግ 'pending' እናደርጋለን
         $update = $db->prepare("UPDATE products SET 
-                                quantity = ?, 
-                                status = ?, 
-                                transport_status = 'pending' 
-                                WHERE id = ?");
-        $update->execute([$new_qty, $status_update, $product_id]);
+                        quantity = ?, 
+                        status = ?, 
+                        transport_status = 'pending' 
+                        WHERE id = ?");
+$update->execute([$new_qty, $status_update, $product_id]);
 
         // 4. Record the order into 'orders' table
         $sql = "INSERT INTO orders (trader_id, product_id, quantity, total_price, status) 

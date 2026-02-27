@@ -25,8 +25,7 @@ try {
      * but have a transport status of 'pending' (no transporter assigned yet).
      */
     $query = "SELECT COUNT(*) as total FROM products 
-              WHERE transport_status = 'pending' 
-              AND status = 'sold_out'";
+          WHERE transport_status = 'pending'";
     
     $stmt = $db->prepare($query);
     $stmt->execute();

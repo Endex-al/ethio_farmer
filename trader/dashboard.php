@@ -22,6 +22,23 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'trader') {
 
 $user_id = $_SESSION['user_id'];
 $unread_count = 0;
+try {
+    // SQL query to count pending transport bids for products ordered by this trader
+    $bid_count_sql = "SELECT COUNT(*) as total_bids 
+                      FROM bids b
+                      JOIN products p ON b.product_id = p.id
+                      JOIN orders o ON p.id = o.product_id
+                      WHERE o.trader_id = :trader_id AND b.status = 'pending'";
+    
+    $bid_stmt = $conn->prepare($bid_count_sql);
+    $bid_stmt->execute(['trader_id' => $user_id]);
+    $bid_data = $bid_stmt->fetch(PDO::FETCH_ASSOC);
+    
+    // Store the count in a variable
+    $new_bids_count = $bid_data['total_bids']; 
+} catch (PDOException $e) {
+    $new_bids_count = 0; // Default to 0 on error
+}
 
 // 3. Fetch Fresh User Data
 try {
@@ -167,6 +184,14 @@ try {
                             <span class="badge"><?php echo $unread_count; ?></span>
                         <?php endif; ?>
                     </li>
+                    <a href="view_transport_bids.php" class="nav-item">
+    <i class="fas fa-truck"></i> Transport Bids
+    <?php if ($new_bids_count > 0): ?>
+        <span style="background: #ff4757; color: white; border-radius: 50%; padding: 2px 8px; font-size: 12px; margin-left: 5px; font-weight: bold;">
+            <?php echo $new_bids_count; ?>
+        </span>
+    <?php endif; ?>
+</a>
                 </ul>
             </nav>
         </aside>
@@ -202,6 +227,16 @@ try {
                         </div>
                     </div>
                 </div>
+                <div class="glass-card">
+    <h3>Transport Offers</h3>
+    <span class="num" style="color: <?php echo ($new_bids_count > 0) ? '#f59e0b' : '#64748b'; ?>;">
+        <?php echo $new_bids_count; ?>
+    </span>
+    <div style="margin-top:10px; font-size:12px; color:var(--text-muted);">
+        <i class="fa fa-info-circle"></i> 
+        <?php echo ($new_bids_count > 0) ? "You have $new_bids_count new delivery offers." : "No new transport bids."; ?>
+    </div>
+</div>
 
                 <div class="activity-section">
                     <div class="activity-header">
@@ -291,6 +326,35 @@ try {
     </div>
 
     <script>
+        let currentBidCount = 0;
+
+    function checkTraderNotifications() {
+        fetch('check_notifications.php')
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    const badge = document.getElementById('bid-notif-badge'); // በሳይድባር ላይ ያለው የ span ID
+                    if (data.total_count > 0) {
+                        badge.innerText = data.total_count;
+                        badge.style.display = 'inline-block';
+                        
+                        // አዲስ ቢድ ከመጣ ብቻ ድምፅ ወይም አምፖል እንዲበራ ማድረግ ትችላለህ
+                        if (data.total_count > currentBidCount) {
+                            console.log("New transport bid received!");
+                        }
+                        currentBidCount = data.total_count;
+                    } else {
+                        badge.style.display = 'none';
+                    }
+                }
+            })
+            .catch(err => console.error("Error checking notifications:", err));
+    }
+
+    // በየ 30 ሴኮንዱ ቼክ እንዲያደርግ
+    setInterval(checkTraderNotifications, 30000);
+    // ገጹ እንደተከፈተ ወዲያው ቼክ እንዲያደርግ
+    checkTraderNotifications();
         function showSection(sectionName) {
             document.getElementById('section-home').classList.toggle('hidden', sectionName !== 'home');
             document.getElementById('section-market').classList.toggle('hidden', sectionName !== 'market');

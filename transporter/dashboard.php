@@ -31,9 +31,10 @@ try {
 
 // 4. Advanced Analytics (Real-time Counts)
 try {
-    // New Load Requests from Traders
-    $avail_stmt = $conn->query("SELECT COUNT(*) FROM products WHERE transport_status = 'pending' AND status = 'sold_out'");
-    $available_loads = $avail_stmt->fetchColumn();
+    // New Load Requests: Count actual orders waiting for transport
+    $avail_stmt = $conn->prepare("SELECT COUNT(*) FROM orders o JOIN products p ON o.product_id = p.id WHERE p.transport_status = 'pending'");
+    $avail_stmt->execute();
+    $available_loads = $avail_stmt->fetchColumn(); 
 
     // Active Jobs (Accepted Bids)
     $active_stmt = $conn->prepare("SELECT COUNT(*) FROM bids WHERE transporter_id = ? AND status = 'accepted'");
@@ -48,14 +49,22 @@ try {
     $available_loads = $active_trips = $total_earnings = 0;
 }
 
-// 5. Fetch Pending Shipments (Latest Orders)
+// 5. Fetch Pending Shipments from ORDERS Table
 try {
-    $loads_sql = "SELECT p.*, u.fullname as farmer_name 
-                  FROM products p 
-                  JOIN users u ON p.farmer_id = u.id 
+    // This query gets the actual orders placed by traders
+    $loads_sql = "SELECT 
+                    o.id as order_id, 
+                    o.quantity as order_qty, 
+                    p.crop_name, 
+                    p.location, 
+                    p.id as product_id,
+                    u_farmer.fullname as farmer_name
+                  FROM orders o
+                  JOIN products p ON o.product_id = p.id
+                  JOIN users u_farmer ON p.farmer_id = u_farmer.id
                   WHERE p.transport_status = 'pending' 
-                  AND p.status = 'sold_out'
-                  ORDER BY p.created_at DESC";
+                  ORDER BY o.id DESC";
+                  
     $loads_stmt = $conn->prepare($loads_sql);
     $loads_stmt->execute();
     $loads = $loads_stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -73,56 +82,35 @@ try {
     <style>
         :root { --primary: #f59e0b; --dark: #0f172a; --sidebar: #1e293b; --bg: #f8fafc; --white: #ffffff; }
         body { background: var(--bg); font-family: 'Inter', sans-serif; margin: 0; display: flex; }
-        
-        /* Sidebar Styling */
         .sidebar { width: 280px; height: 100vh; background: var(--sidebar); color: white; position: fixed; transition: 0.3s; z-index: 1000; }
         .sidebar-header { padding: 30px 20px; text-align: center; border-bottom: 1px solid #334155; }
         .sidebar-header h2 { color: var(--primary); font-size: 1.5rem; margin: 0; }
-        
         .profile-section { padding: 25px 20px; border-bottom: 1px solid #334155; text-align: center; }
         .profile-section img { width: 80px; height: 80px; border-radius: 50%; border: 3px solid var(--primary); margin-bottom: 10px; object-fit: cover; }
         .profile-section h4 { margin: 5px 0; font-size: 1rem; color: white; }
         .profile-section p { font-size: 0.8rem; color: #94a3b8; margin: 0; }
-
         .nav-links { list-style: none; padding: 20px; margin: 0; }
-        /* Link styling for sidebar items */
         .nav-links a { text-decoration: none; color: inherit; display: block; width: 100%; }
         .nav-links li { padding: 15px; border-radius: 10px; margin-bottom: 8px; cursor: pointer; transition: 0.3s; display: flex; align-items: center; gap: 12px; color: #cbd5e1; }
         .nav-links li:hover, .nav-links li.active { background: var(--primary); color: var(--dark); font-weight: 600; }
-        .nav-links li:hover i { color: var(--dark); }
-
-        /* Main Content */
         .main-content { margin-left: 280px; width: calc(100% - 280px); padding: 40px; box-sizing: border-box; }
-        
-        /* Top Header */
         .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; }
         .welcome-msg h1 { font-size: 1.8rem; color: var(--dark); margin: 0; }
         .actions { display: flex; align-items: center; gap: 20px; }
-
         .notif-btn { position: relative; background: white; padding: 12px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); cursor: pointer; border: none; }
         .badge { position: absolute; top: -5px; right: -5px; background: #ef4444; color: white; border-radius: 50%; padding: 3px 7px; font-size: 0.7rem; font-weight: bold; border: 2px solid white; }
-
         .logout-btn { background: #fee2e2; color: #dc2626; padding: 12px 20px; border-radius: 12px; text-decoration: none; font-weight: 600; transition: 0.3s; display: flex; align-items: center; gap: 8px; }
-        .logout-btn:hover { background: #fecaca; }
-
-        /* Stats Grid */
         .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 25px; margin-bottom: 40px; }
         .card { background: var(--white); padding: 30px; border-radius: 20px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05); display: flex; align-items: center; gap: 20px; }
         .icon-box { width: 60px; height: 60px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
-        
-        /* Tables */
         .table-container { background: var(--white); padding: 30px; border-radius: 24px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.05); }
         .table-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; }
         table { width: 100%; border-collapse: collapse; }
         th { text-align: left; padding: 15px; color: #64748b; font-size: 0.85rem; text-transform: uppercase; border-bottom: 2px solid #f1f5f9; }
         td { padding: 20px 15px; border-bottom: 1px solid #f1f5f9; color: #334155; }
-        
-        /* Action Button */
         .bid-btn { background: var(--dark); color: white; border: none; padding: 10px 20px; border-radius: 10px; cursor: pointer; transition: 0.3s; font-weight: 500; text-decoration: none; display: inline-block; }
         .bid-btn:hover { background: var(--primary); color: var(--dark); }
-
-        /* Toast Popup */
-        #toast { visibility: hidden; min-width: 300px; background-color: var(--dark); color: #fff; text-align: center; border-radius: 15px; padding: 20px; position: fixed; z-index: 2000; right: 30px; bottom: 30px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); border-left: 6px solid var(--primary); }
+        #toast { visibility: hidden; min-width: 300px; background-color: var(--dark); color: #fff; text-align: center; border-radius: 15px; padding: 20px; position: fixed; z-index: 2000; right: 30px; bottom: 30px; border-left: 6px solid var(--primary); }
         #toast.show { visibility: visible; animation: slideIn 0.5s; }
         @keyframes slideIn { from {right: -300px; opacity: 0;} to {right: 30px; opacity: 1;} }
     </style>
@@ -196,14 +184,14 @@ try {
                     </tr>
                 </thead>
                 <tbody id="loads-body">
-                    <?php if ($loads): foreach ($loads as $l): ?>
+                    <?php if (!empty($loads)): foreach ($loads as $l): ?>
                     <tr>
-                        <td><strong><?php echo htmlspecialchars($l['crop_name']); ?></strong><br><small style="color:#94a3b8;">Ref: #EF-<?php echo $l['id']; ?></small></td>
+                        <td><strong><?php echo htmlspecialchars($l['crop_name']); ?></strong><br><small style="color:#94a3b8;">Ref: #ORD-<?php echo $l['order_id']; ?></small></td>
                         <td><?php echo htmlspecialchars($l['farmer_name']); ?><br><i class="fas fa-location-dot" style="font-size: 0.8rem; color:#ef4444;"></i> <?php echo htmlspecialchars($l['location']); ?></td>
-                        <td><span style="background:#f1f5f9; padding:5px 12px; border-radius:20px; font-weight:600;"><?php echo number_format($l['quantity']); ?> KG</span></td>
+                        <td><span style="background:#f1f5f9; padding:5px 12px; border-radius:20px; font-weight:600;"><?php echo number_format($l['order_qty']); ?> KG</span></td>
                         <td><span style="color:#10b981; font-weight:600;"><i class="fas fa-check-circle"></i> Ready</span></td>
                         <td>
-                            <a href="load_details.php?id=<?php echo $l['id']; ?>" class="bid-btn">Place Bid</a>
+                            <a href="load_details.php?id=<?php echo $l['product_id']; ?>" class="bid-btn">Place Bid</a>
                         </td>
                     </tr>
                     <?php endforeach; else: ?>
@@ -248,7 +236,6 @@ try {
             setTimeout(() => { toast.className = toast.className.replace("show", ""); }, 5000);
         }
 
-        // Auto-check every 30 seconds
         setInterval(checkForNewLoads, 30000);
     </script>
 </body>

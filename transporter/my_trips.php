@@ -69,6 +69,10 @@ try {
             <a href="available_loads.php"><li><i class="fas fa-truck-loading"></i> Available Loads</li></a>
             <a href="my_trips.php" class="active"><li><i class="fas fa-route"></i> My Active Trips</li></a>
             <a href="history.php"><li><i class="fas fa-history"></i> Delivery History</li></a>
+            <a href="messages.php?receiver_id=<?php echo $trip['trader_id']; ?>" 
+   style="display:inline-block; margin-bottom:10px; padding:8px 12px; background:#3498db; color:white; border-radius:5px; text-decoration:none;">
+   <i class="fas fa-envelope"></i> Message Trader
+</a>
             <a href="earnings.php"><li><i class="fas fa-wallet"></i> My Earnings</li></a>
         </ul>
     </nav>
