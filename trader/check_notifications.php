@@ -25,9 +25,22 @@ try {
      * SQL: Count only 'pending' bids for products that belong to 
      * the orders made by the current logged-in trader.
      */
-    $query = "SELECT COUNT(*) as total FROM bids b
-              JOIN orders o ON b.product_id = o.product_id
-              WHERE o.trader_id = :tid AND b.status = 'pending'";
+// If Trader: Check for new Bids
+if ($_SESSION['role'] == 'trader') {
+    $query = "SELECT COUNT(*) FROM bids b 
+              JOIN orders o ON b.product_id = o.product_id 
+              WHERE o.trader_id = :uid AND b.status = 'pending'";
+} 
+// If Transporter: Check for new Orders
+else if ($_SESSION['role'] == 'transporter') {
+    $query = "SELECT COUNT(*) FROM products WHERE transport_status = 'pending'";
+}
+    $query = "SELECT COUNT(*) as total
+FROM bids b
+JOIN orders o ON b.product_id = o.product_id
+WHERE o.trader_id = :tid
+  AND o.consumer_id IS NULL        -- no consumer orders
+  AND b.status = 'pending'";
     
     $stmt = $db->prepare($query);
     $stmt->execute(['tid' => $user_id]);

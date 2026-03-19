@@ -1,14 +1,13 @@
 <?php
 /**
  * Ultra-Professional Trader Profile System
- * Features: Secure Password Verification, AJAX Image Upload, Live Stats
- * Image Storage: ../upload/
- * Comments: English
+ * Path: trader/profile.php
+ * Folder: uploads/profile_pics/
  */
 if (session_status() === PHP_SESSION_NONE) { session_start(); }
 require_once '../db/Database.php';
 
-// Access Control: Ensure user is a trader
+// 1. Access Control
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'trader') {
     header("Location: ../index.php");
     exit();
@@ -17,13 +16,15 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'trader') {
 $database = new Database();
 $db = $database->getConnection();
 $user_id = $_SESSION['user_id'];
+$success_msg = "";
+$error_msg = "";
 
-// 1. Fetch User Information
+// 2. Fetch Fresh User Data
 $stmt = $db->prepare("SELECT * FROM users WHERE id = ?");
 $stmt->execute([$user_id]);
 $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-// 2. Fetch Trader Statistics (Total Spent, Orders, Pending)
+// 3. Fetch Trader Statistics (Spent, Orders)
 $stats_stmt = $db->prepare("
     SELECT 
         COUNT(*) as total_orders, 
@@ -33,10 +34,59 @@ $stats_stmt = $db->prepare("
 $stats_stmt->execute([$user_id]);
 $stats = $stats_stmt->fetch(PDO::FETCH_ASSOC);
 
-// 3. Profile Image Setup (Points to ../upload/)
-$profile_img = !empty($user['profile_pic']) 
-    ? '../upload/'.$user['profile_pic'] 
-    : 'https://ui-avatars.com/api/?name='.urlencode($user['fullname']).'&background=2ecc71&color=fff&size=200';
+// 4. Handle Profile & Photo Update (POST)
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (isset($_POST['update_profile'])) {
+        $fullname = htmlspecialchars($_POST['fullname']);
+        $email = htmlspecialchars($_POST['email']);
+        $phone = htmlspecialchars($_POST['phone']);
+        $profile_pic = $user['profile_pic'];
+
+        // Photo Upload Logic
+        if (isset($_FILES['profile_img']) && $_FILES['profile_img']['error'] == 0) {
+            $upload_dir = "../uploads/profile_pics/"; // እንደጠየቅከው ፎልደሩ ተስተካክሏል
+            if (!is_dir($upload_dir)) { mkdir($upload_dir, 0777, true); }
+
+            $ext = strtolower(pathinfo($_FILES['profile_img']['name'], PATHINFO_EXTENSION));
+            $new_name = "trader_" . $user_id . "_" . time() . "." . $ext;
+
+            if (move_uploaded_file($_FILES['profile_img']['tmp_name'], $upload_dir . $new_name)) {
+                $profile_pic = $new_name;
+                $_SESSION['profile_pic'] = $new_name; // ለዳሽቦርዱ ወዲያው እንዲቀየር
+            }
+        }
+
+        // DB Update
+        $up_sql = "UPDATE users SET fullname = ?, email = ?, phone = ?, profile_pic = ? WHERE id = ?";
+        $up_stmt = $db->prepare($up_sql);
+        if ($up_stmt->execute([$fullname, $email, $phone, $profile_pic, $user_id])) {
+            $_SESSION['fullname'] = $fullname;
+            $success_msg = "Profile updated successfully!";
+            header("Refresh:1"); // መረጃውን አዲስ ለማድረግ
+        }
+    }
+
+    // Password Change Logic
+    if (isset($_POST['change_pass'])) {
+        $old_pass = $_POST['old_pass'];
+        $new_pass = $_POST['new_pass'];
+        $conf_pass = $_POST['confirm_pass'];
+
+        if ($new_pass === $conf_pass) {
+            // እዚህ ጋር password_verify መጠቀም ትችላለህ (password hash ካደረግክ)
+            if ($old_pass === $user['password']) { 
+                $pw_stmt = $db->prepare("UPDATE users SET password = ? WHERE id = ?");
+                $pw_stmt->execute([$new_pass, $user_id]);
+                $success_msg = "Password changed successfully!";
+            } else { $error_msg = "Old password is incorrect!"; }
+        } else { $error_msg = "Passwords do not match!"; }
+    }
+}
+
+// Image Path Setup
+$current_pic = !empty($user['profile_pic']) 
+    ? '../uploads/profile_pics/'.$user['profile_pic'] 
+    : 'https://ui-avatars.com/api/?name='.urlencode($user['fullname']).'&background=27ae60&color=fff&size=200';
 ?>
 
 <!DOCTYPE html>
@@ -44,219 +94,136 @@ $profile_img = !empty($user['profile_pic'])
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Advanced Profile | Trader Dashboard</title>
+    <title>Trader Profile | Ethio-Farmer</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        :root {
-            --primary: #27ae60;
-            --secondary: #2c3e50;
-            --accent: #e67e22;
-            --bg: #f0f4f8;
-            --card: #ffffff;
-        }
-
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); margin: 0; color: var(--secondary); }
-        .container { max-width: 1200px; margin: 40px auto; padding: 0 20px; }
-
-        /* Header & Navigation */
-        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
-        .back-btn { text-decoration: none; color: var(--secondary); font-weight: 600; display: flex; align-items: center; gap: 8px; transition: 0.3s; }
-        .back-btn:hover { color: var(--primary); transform: translateX(-5px); }
-
-        /* Stats Section */
+        :root { --primary: #27ae60; --dark: #2c3e50; --bg: #f8fafc; }
+        body { font-family: 'Inter', sans-serif; background: var(--bg); margin: 0; color: #334155; }
+        .container { max-width: 1000px; margin: 40px auto; padding: 0 20px; }
+        
+        /* Stats Header */
         .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 30px; }
-        .stat-card { background: var(--card); padding: 25px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); display: flex; align-items: center; gap: 20px; border-left: 5px solid var(--primary); }
-        .stat-card i { font-size: 2.5rem; color: var(--primary); opacity: 0.8; }
-        .stat-card h3 { margin: 0; font-size: 1.8rem; color: var(--secondary); }
-        .stat-card p { margin: 0; color: #7f8c8d; font-size: 0.9rem; font-weight: 600; }
+        .stat-card { background: white; padding: 20px; border-radius: 15px; display: flex; align-items: center; gap: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border-bottom: 3px solid var(--primary); }
+        .stat-card i { font-size: 2rem; color: var(--primary); }
 
-        /* Main Profile Grid */
-        .profile-grid { display: grid; grid-template-columns: 350px 1fr; gap: 30px; }
+        /* Main Grid */
+        .profile-grid { display: grid; grid-template-columns: 320px 1fr; gap: 30px; }
+        .card { background: white; border-radius: 20px; padding: 30px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
 
-        /* Left Side: Identity Card */
-        .id-card { background: var(--card); border-radius: 25px; padding: 40px 20px; text-align: center; box-shadow: 0 15px 35px rgba(0,0,0,0.1); height: fit-content; }
-        .avatar-container { position: relative; width: 180px; height: 180px; margin: 0 auto 25px; }
-        .avatar-container img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 6px solid #f8f9fe; box-shadow: 0 8px 25px rgba(0,0,0,0.15); }
-        .upload-trigger { position: absolute; bottom: 10px; right: 10px; background: var(--primary); color: white; width: 45px; height: 45px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; border: 4px solid #fff; transition: 0.4s; }
-        .upload-trigger:hover { transform: scale(1.1) rotate(15deg); background: var(--secondary); }
+        /* Avatar */
+        .avatar-box { text-align: center; position: relative; margin-bottom: 20px; }
+        .avatar-box img { width: 150px; height: 150px; border-radius: 50%; object-fit: cover; border: 5px solid #f1f5f9; }
+        .upload-btn { position: absolute; bottom: 10px; right: 80px; background: var(--primary); color: white; width: 35px; height: 35px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; border: 3px solid white; }
 
-        /* Right Side: Content & Tabs */
-        .content-card { background: var(--card); border-radius: 25px; box-shadow: 0 15px 35px rgba(0,0,0,0.1); overflow: hidden; }
-        .tab-bar { display: flex; background: #f8f9fe; border-bottom: 1px solid #edf2f7; }
-        .tab-item { flex: 1; padding: 20px; border: none; background: none; font-weight: 700; color: #a0aec0; cursor: pointer; transition: 0.3s; font-size: 1rem; }
-        .tab-item.active { color: var(--primary); background: #fff; border-bottom: 4px solid var(--primary); }
+        /* Tabs */
+        .tabs { display: flex; border-bottom: 1px solid #eee; margin-bottom: 25px; }
+        .tab-link { padding: 12px 20px; cursor: pointer; font-weight: bold; color: #64748b; border-bottom: 3px solid transparent; }
+        .tab-link.active { color: var(--primary); border-bottom-color: var(--primary); }
 
-        .pane { padding: 40px; display: none; animation: fadeIn 0.4s ease; }
-        .pane.active { display: block; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-
-        .input-group { margin-bottom: 25px; }
-        .input-group label { display: block; margin-bottom: 10px; font-weight: 700; color: var(--secondary); font-size: 0.9rem; }
-        .input-group input { width: 100%; padding: 15px; border: 2px solid #edf2f7; border-radius: 12px; font-size: 1rem; box-sizing: border-box; transition: 0.3s; }
-        .input-group input:focus { border-color: var(--primary); outline: none; background: #f0fff4; }
-
-        .btn-action { background: var(--primary); color: white; border: none; padding: 18px; border-radius: 15px; font-size: 1.1rem; font-weight: 700; cursor: pointer; width: 100%; transition: 0.3s; box-shadow: 0 10px 20px rgba(39, 174, 96, 0.2); }
-        .btn-action:hover { background: #219150; transform: translateY(-3px); }
-
-        .btn-sec { background: var(--secondary); }
-        .btn-sec:hover { background: #1a252f; }
+        /* Forms */
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: 600; font-size: 0.9rem; }
+        .form-group input { width: 100%; padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; box-sizing: border-box; }
+        .btn { background: var(--primary); color: white; border: none; padding: 12px 25px; border-radius: 10px; cursor: pointer; width: 100%; font-weight: bold; transition: 0.3s; }
+        .btn:hover { background: #219150; }
+        
+        .alert { padding: 12px; border-radius: 10px; margin-bottom: 20px; font-weight: bold; text-align: center; }
+        .success { background: #dcfce7; color: #166534; }
+        .error { background: #fee2e2; color: #991b1b; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <div class="header">
-        <a href="dashboard.php" class="back-btn"><i class="fas fa-arrow-left"></i> Back to Market</a>
-        <h2 style="margin: 0;">Trader Profile</h2>
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+        <a href="dashboard.php" style="text-decoration:none; color:var(--dark); font-weight:bold;"><i class="fas fa-arrow-left"></i> Dashboard</a>
+        <h2 style="margin:0;">Profile Management</h2>
     </div>
 
     <div class="stats-grid">
-        <div class="stat-card">
-            <i class="fas fa-shopping-cart"></i>
-            <div>
-                <h3><?php echo $stats['total_orders']; ?></h3>
-                <p>Total Orders</p>
-            </div>
-        </div>
-        <div class="stat-card">
-            <i class="fas fa-wallet"></i>
-            <div>
-                <h3><?php echo number_format($stats['total_spent'], 2); ?></h3>
-                <p>Total Expenditure (ETB)</p>
-            </div>
-        </div>
-        <div class="stat-card">
-            <i class="fas fa-clock"></i>
-            <div>
-                <h3><?php echo $stats['pending_count']; ?></h3>
-                <p>Pending Orders</p>
-            </div>
-        </div>
+        <div class="stat-card"><i class="fas fa-shopping-basket"></i> <div><h3 style="margin:0;"><?php echo $stats['total_orders']; ?></h3><small>Orders</small></div></div>
+        <div class="stat-card"><i class="fas fa-wallet"></i> <div><h3 style="margin:0;"><?php echo number_format($stats['total_spent'], 0); ?></h3><small>Total ETB</small></div></div>
+        <div class="stat-card"><i class="fas fa-clock"></i> <div><h3 style="margin:0;"><?php echo $stats['pending_count']; ?></h3><small>Pending</small></div></div>
     </div>
 
     <div class="profile-grid">
-        <div class="id-card">
-            <form id="photoForm">
-                <div class="avatar-container">
-                    <img src="<?php echo $profile_img; ?>" id="profilePreview">
-                    <label for="photo_upload" class="upload-trigger"><i class="fas fa-camera"></i></label>
-                    <input type="file" id="photo_upload" name="profile_pic" hidden onchange="processPhotoUpload()">
+        <div class="card" style="height: fit-content;">
+            <form method="POST" enctype="multipart/form-data">
+                <div class="avatar-box">
+                    <img src="<?php echo $current_pic; ?>" id="preview">
+                    <label for="imgInp" class="upload-btn"><i class="fas fa-camera"></i></label>
+                    <input type="file" name="profile_img" id="imgInp" hidden onchange="previewImg(this)">
                 </div>
-            </form>
-            <h2 style="margin:0;"><?php echo htmlspecialchars($user['fullname']); ?></h2>
-            <div style="color: var(--primary); font-weight: 800; font-size: 0.8rem; text-transform: uppercase; margin-top: 5px;">Premium Merchant</div>
-            
-            <div style="margin-top: 35px; text-align: left; border-top: 1px solid #f1f3f5; padding-top: 25px;">
-                <p style="font-size: 0.95rem; margin-bottom: 15px;"><i class="fas fa-envelope" style="width:30px; color:var(--primary);"></i> <?php echo htmlspecialchars($user['email']); ?></p>
-                <p style="font-size: 0.95rem;"><i class="fas fa-phone" style="width:30px; color:var(--primary);"></i> <?php echo htmlspecialchars($user['phone'] ?? 'N/A'); ?></p>
-            </div>
+                <h3 style="text-align:center; margin-bottom:5px;"><?php echo htmlspecialchars($user['fullname']); ?></h3>
+                <p style="text-align:center; color:#64748b; font-size:0.8rem; margin-top:0;">TRADER ID: #00<?php echo $user_id; ?></p>
         </div>
 
-        <div class="content-card">
-            <div class="tab-bar">
-                <button class="tab-item active" onclick="togglePane('general', this)">Account Info</button>
-                <button class="tab-item" onclick="togglePane('security', this)">Security & Password</button>
+        <div class="card">
+            <?php if($success_msg): ?> <div class="alert success"><?php echo $success_msg; ?></div> <?php endif; ?>
+            <?php if($error_msg): ?> <div class="alert error"><?php echo $error_msg; ?></div> <?php endif; ?>
+
+            <div class="tabs">
+                <div class="tab-link active" onclick="showTab('general', this)">Account Info</div>
+                <div class="tab-link" onclick="showTab('security', this)">Security</div>
             </div>
 
-            <div id="general" class="pane active">
-                <form id="infoForm">
-                    <div class="input-group">
+            <div id="general" class="tab-pane">
+                    <div class="form-group">
                         <label>Full Name</label>
                         <input type="text" name="fullname" value="<?php echo htmlspecialchars($user['fullname']); ?>" required>
                     </div>
-                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 20px;">
-                        <div class="input-group">
-                            <label>Email Address</label>
-                            <input type="email" name="email" value="<?php echo htmlspecialchars($user['email']); ?>" required>
-                        </div>
-                        <div class="input-group">
-                            <label>Phone Number</label>
-                            <input type="text" name="phone" value="<?php echo htmlspecialchars($user['phone'] ?? ''); ?>">
-                        </div>
+                    <div class="form-group">
+                        <label>Email Address</label>
+                        <input type="email" name="email" value="<?php echo htmlspecialchars($user['email']); ?>" required>
                     </div>
-                    <button type="submit" class="btn-action">Save Changes</button>
+                    <div class="form-group">
+                        <label>Phone Number</label>
+                        <input type="text" name="phone" value="<?php echo htmlspecialchars($user['phone'] ?? ''); ?>">
+                    </div>
+                    <button type="submit" name="update_profile" class="btn">Update Profile</button>
                 </form>
             </div>
 
-            <div id="security" class="pane">
-                <form id="passForm">
-                    <div class="input-group">
-                        <label>Current (Old) Password</label>
-                        <input type="password" name="current_pass" placeholder="Verify your identity" required>
+            <div id="security" class="tab-pane" style="display:none;">
+                <form method="POST">
+                    <div class="form-group">
+                        <label>Current Password</label>
+                        <input type="password" name="old_pass" required>
                     </div>
-                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 20px;">
-                        <div class="input-group">
-                            <label>New Password</label>
-                            <input type="password" name="new_pass" placeholder="Minimum 6 characters" required>
-                        </div>
-                        <div class="input-group">
-                            <label>Confirm New Password</label>
-                            <input type="password" name="confirm_pass" placeholder="Repeat new password" required>
-                        </div>
+                    <div class="form-group">
+                        <label>New Password</label>
+                        <input type="password" name="new_pass" required>
                     </div>
-                    <button type="submit" class="btn-action btn-sec">Update Password</button>
+                    <div class="form-group">
+                        <label>Confirm New Password</label>
+                        <input type="password" name="confirm_pass" required>
+                    </div>
+                    <button type="submit" name="change_pass" class="btn" style="background:var(--dark);">Change Password</button>
                 </form>
             </div>
         </div>
     </div>
 </div>
 
+
+
 <script>
-    // Tab Switching Logic
-    function togglePane(paneId, btn) {
-        document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
-        document.querySelectorAll('.tab-item').forEach(b => b.classList.remove('active'));
-        document.getElementById(paneId).classList.add('active');
-        btn.classList.add('active');
+    function showTab(id, el) {
+        document.querySelectorAll('.tab-pane').forEach(p => p.style.display = 'none');
+        document.querySelectorAll('.tab-link').forEach(l => l.classList.remove('active'));
+        document.getElementById(id).style.display = 'block';
+        el.classList.add('active');
     }
 
-    // AJAX: Profile Picture Upload (to ../upload/)
-    function processPhotoUpload() {
-        const fileInput = document.getElementById('photo_upload');
-        const formData = new FormData();
-        formData.append('profile_pic', fileInput.files[0]);
-
-        // Immediate Preview
-        const reader = new FileReader();
-        reader.onload = e => document.getElementById('profilePreview').src = e.target.result;
-        reader.readAsDataURL(fileInput.files[0]);
-
-        fetch('update_profile_pic.php', { method: 'POST', body: formData })
-        .then(res => res.json())
-        .then(data => {
-            if(data.status === 'success') alert('Profile picture updated successfully!');
-            else alert('Error: ' + data.message);
-        });
-    }
-
-    // AJAX: Info Update
-    document.getElementById('infoForm').onsubmit = function(e) {
-        e.preventDefault();
-        const fd = new URLSearchParams(new FormData(this));
-        fetch('update_profile_info.php', { method: 'POST', body: fd })
-        .then(res => res.json())
-        .then(data => alert(data.message));
-    };
-
-    // AJAX: Secure Password Update (Checks Old Password)
-    document.getElementById('passForm').onsubmit = function(e) {
-        e.preventDefault();
-        const fd = new FormData(this);
-
-        // Validation: New Passwords must match
-        if(fd.get('new_pass') !== fd.get('confirm_pass')) {
-            alert("Error: New passwords do not match!");
-            return;
+    function previewImg(input) {
+        if (input.files && input.files[0]) {
+            var reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('preview').src = e.target.result;
+            }
+            reader.readAsDataURL(input.files[0]);
         }
-
-        fetch('change_password.php', { method: 'POST', body: new URLSearchParams(fd) })
-        .then(res => res.json())
-        .then(data => {
-            alert(data.message);
-            if(data.status === 'success') this.reset();
-        });
-    };
+    }
 </script>
-
 </body>
 </html>

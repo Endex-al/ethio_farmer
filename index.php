@@ -1,3 +1,18 @@
+<?php
+// 1. ሴሽኑን አስጀምር
+session_start();
+
+// 2. ተጠቃሚው ቀድሞውኑ ገብቶ ከሆነ ወደ ዳሽቦርዱ ላከው (በስህተት ሎጊን ገጽ እንዳይቀመጥ)
+if (isset($_SESSION['user_id'])) {
+    if ($_SESSION['role'] === 'farmer') {
+        header("Location: farmer/dashboard.php");
+    } elseif ($_SESSION['role'] === 'trader') {
+        header("Location: trader/dashboard.php");
+    }
+    exit();
+}
+?>
+<!DOCTYPE html>
 <!DOCTYPE html>
 <html lang="am">
 <head>
@@ -49,6 +64,10 @@
             <button type="submit" name="login_btn" class="login-btn" id="login_btn_text">ግባ</button>
         </form>
 
+        <p style="text-align: center; margin-top: 15px;">
+            <a href="forgot_password.php" style="color: #10b981; text-decoration: none; font-weight: 600; font-size: 0.9rem;" id="forgot_link">ይለፍ ቃል ረስተዋል?</a>
+        </p>
+
         <p class="divider-text" id="or_text">ወይም</p>
 
         <div class="social-login">
@@ -78,8 +97,11 @@
                 'no_account': 'Don\'t have an account? <a href="role_selection.php">Register</a>',
                 'err_pending': 'Your account is pending admin approval. Please wait.',
                 'err_invalid': 'Invalid phone number or password.',
+                'err_blocked': 'Your account has been blocked. Please contact support.',
+                'err_maintenance': 'System is under maintenance. Please try again later.',
                 'phone_ph': '09...',
-                'pass_ph': '......'
+                'pass_ph': '......',
+                'forgot_link': 'Forgot Password?'
             },
             'am': {
                 'title': 'የግብርና ገበያ መድረክ',
@@ -92,8 +114,11 @@
                 'no_account': 'መለያ የለህም? <a href="role_selection.php">ተመዝገብ</a>',
                 'err_pending': 'መለያዎ ገና በአድሚን አልጸደቀም። እባክዎ በትዕግስት ይጠብቁ!',
                 'err_invalid': 'የስልክ ቁጥር ወይም የይለፍ ቃል ስህተት!',
+                'err_blocked': 'መለያዎ ታግዷል። እባክዎ ድጋፍ ያነጋግሩ።',
+                'err_maintenance': 'ስርዓቱ ጥገና ላይ ነው። እባክዎ ቆይተው ዳግም ሞክሩ።',
                 'phone_ph': '09...',
-                'pass_ph': '......'
+                'pass_ph': '......',
+                'forgot_link': 'ይለፍ ቃል ረስተዋል?'
             }
         };
 
@@ -118,6 +143,7 @@
             document.getElementById('or_text').innerText = t.or_text;
             document.getElementById('google_text').innerText = t.google_text;
             document.getElementById('no_account').innerHTML = t.no_account;
+            document.getElementById('forgot_link').innerText = t.forgot_link;
             document.getElementById('phone_input').placeholder = t.phone_ph;
             document.getElementById('pass_input').placeholder = t.pass_ph;
         }
@@ -134,6 +160,10 @@
                 
                 if (errorType === 'pending') {
                     errorBox.innerText = contents[lang].err_pending;
+                } else if (errorType === 'blocked') {
+                    errorBox.innerText = contents[lang].err_blocked;
+                } else if (errorType === 'maintenance') {
+                    errorBox.innerText = contents[lang].err_maintenance;
                 } else {
                     errorBox.innerText = contents[lang].err_invalid;
                 }

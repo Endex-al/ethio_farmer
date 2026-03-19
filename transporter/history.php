@@ -1,38 +1,57 @@
 <?php
 /**
- * Delivery History - Ethio-Farmer System
- * Shows completed shipments for the logged-in transporter.
+ * Advanced Delivery History & Earnings Report - Transporter
+ * This version is designed without a sidebar for a full-width professional view.
  */
-session_start();
+
+if (session_status() === PHP_SESSION_NONE) { session_start(); }
 require_once '../db/Database.php';
 
-$database = new Database();
-$db = $database->getConnection();
-
-// Auth Check
+// Auth Check: Only transporters can view their history
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'transporter') {
     header("Location: ../index.php");
     exit();
 }
 
-$user_id = $_SESSION['user_id'];
+$database = new Database();
+$db = $database->getConnection();
+$transporter_id = $_SESSION['user_id'];
 
-// Fetch Delivered History
 try {
-    $query = "SELECT b.bid_amount, b.created_at as completion_date, 
-                     p.crop_name, p.quantity, p.location, 
-                     u.fullname as farmer_name
-              FROM bids b
-              JOIN products p ON b.product_id = p.id
-              JOIN users u ON p.farmer_id = u.id
-              WHERE b.transporter_id = :tid AND b.status = 'delivered'
-              ORDER BY b.created_at DESC";
+    // 1. ANALYTICS: Fetch total earnings, trip count, and average
+    $stats_query = "SELECT 
+                        COUNT(id) as total_trips, 
+                        SUM(bid_amount) as total_revenue,
+                        AVG(bid_amount) as avg_income
+                    FROM bids 
+                    WHERE transporter_id = :tid AND status = 'delivered'";
     
-    $stmt = $db->prepare($query);
-    $stmt->execute(['tid' => $user_id]);
+    $stats_stmt = $db->prepare($stats_query);
+    $stats_stmt->execute(['tid' => $transporter_id]);
+    $stats = $stats_stmt->fetch(PDO::FETCH_ASSOC);
+
+    // 2. DATA RETRIEVAL: Fetch all completed deliveries with related info
+    $history_sql = "SELECT 
+                        b.bid_amount, 
+                        b.delivery_date, 
+                        p.crop_name, 
+                        p.location as origin, 
+                        u.fullname as trader_name, 
+                        u.location as destination
+                    FROM bids b
+                    JOIN products p ON b.product_id = p.id
+                    JOIN orders o ON p.id = o.product_id
+                    JOIN users u ON o.trader_id = u.id
+                    WHERE b.transporter_id = :tid AND b.status = 'delivered'
+                    ORDER BY b.delivery_date DESC";
+
+    $stmt = $db->prepare($history_sql);
+    $stmt->execute(['tid' => $transporter_id]);
     $history = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
 } catch (PDOException $e) {
-    die("Error: " . $e->getMessage());
+    error_log("History Error: " . $e->getMessage());
+    $history = [];
 }
 ?>
 
@@ -40,84 +59,223 @@ try {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Delivery History | Ethio-Farmer</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Earnings Report | Ethio-Trans</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        :root { --primary: #f59e0b; --dark: #1e293b; --bg: #f8fafc; --success: #10b981; }
-        body { font-family: 'Inter', sans-serif; background: var(--bg); margin: 0; display: flex; }
-        
-        .sidebar { width: 260px; height: 100vh; background: var(--dark); color: white; position: fixed; }
-        .sidebar h2 { padding: 20px; color: var(--primary); text-align: center; border-bottom: 1px solid #334155; }
-        .nav-links { list-style: none; padding: 0; }
-        .nav-links a { text-decoration: none; color: #cbd5e1; display: block; padding: 15px 25px; transition: 0.3s; }
-        .nav-links a:hover, .nav-links a.active { background: var(--primary); color: var(--dark); font-weight: bold; }
+        :root {
+            --primary: #0f172a; /* Logistic Blue */
+            --gold: #f59e0b;    /* Accent Gold */
+            --success: #10b981; /* Success Green */
+            --bg: #f8fafc;
+        }
 
-        .content { margin-left: 260px; width: 100%; padding: 40px; }
-        .history-table { width: 100%; background: white; border-radius: 15px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border-collapse: collapse; }
-        .history-table th { background: #f1f5f9; padding: 15px; text-align: left; color: #64748b; font-size: 0.85rem; text-transform: uppercase; }
-        .history-table td { padding: 15px; border-bottom: 1px solid #f1f5f9; color: #334155; }
-        .status-pill { background: #d1fae5; color: #065f46; padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: bold; }
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background-color: var(--bg);
+            margin: 0;
+            padding: 40px;
+            color: #1e293b;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        /* Top Navigation/Header */
+        .header-nav {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 40px;
+        }
+
+        .btn-back {
+            text-decoration: none;
+            color: var(--primary);
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: 0.3s;
+        }
+
+        .btn-back:hover { color: var(--gold); }
+
+        /* Statistics Cards */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 25px;
+            margin-bottom: 40px;
+        }
+
+        .card {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.03);
+            text-align: center;
+            border-bottom: 4px solid #e2e8f0;
+        }
+
+        .card.highlight { border-bottom-color: var(--gold); }
+
+        .card i { font-size: 2rem; color: var(--gold); margin-bottom: 15px; }
+        .card h2 { margin: 10px 0; font-size: 1.8rem; }
+        .card p { color: #64748b; font-weight: 500; margin: 0; }
+
+        /* History Table */
+        .table-section {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.03);
+        }
+
+        .table-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            text-align: left;
+            padding: 15px;
+            background: #f1f5f9;
+            color: #475569;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        td {
+            padding: 18px 15px;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .crop-badge {
+            background: #fff7ed;
+            color: #9a3412;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-weight: 600;
+        }
+
+        .route-info { font-size: 0.9rem; color: #64748b; }
+        .amount { color: var(--success); font-weight: 700; }
+        
+        .status-pill {
+            background: #dcfce7;
+            color: #166534;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 800;
+        }
+
+        /* Print Button */
+        .btn-print {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        @media print {
+            .btn-back, .btn-print { display: none; }
+            body { padding: 0; }
+            .card { box-shadow: none; border: 1px solid #eee; }
+        }
     </style>
 </head>
 <body>
 
-    <nav class="sidebar">
-        <h2>ETHIO-FARM</h2>
-        <ul class="nav-links">
-            <a href="dashboard.php"><li><i class="fas fa-chart-pie"></i> Dashboard</li></a>
-            <a href="available_loads.php"><li><i class="fas fa-truck-loading"></i> Available Loads</li></a>
-            <a href="my_trips.php"><li><i class="fas fa-route"></i> My Active Trips</li></a>
-            <a href="history.php" class="active"><li><i class="fas fa-history"></i> Delivery History</li></a>
-            <a href="earnings.php"><li><i class="fas fa-wallet"></i> My Earnings</li></a>
-        </ul>
-    </nav>
+    <div class="container">
+        <div class="header-nav">
+            <a href="dashboard.php" class="btn-back">
+                <i class="fas fa-arrow-left"></i> Back to Dashboard
+            </a>
+            <button class="btn-print" onclick="window.print()">
+                <i class="fas fa-print"></i> Download Report
+            </a>
+        </div>
 
-    <main class="content">
-        <header style="margin-bottom: 30px; display: flex; justify-content: space-between; align-items: center;">
-            <div>
-                <h1><i class="fas fa-check-circle" style="color: var(--success);"></i> Delivery History</h1>
-                <p>Review all your past completed shipments.</p>
-            </div>
-            <button onclick="window.print()" style="padding: 10px 20px; border-radius: 8px; border: 1px solid #cbd5e1; cursor: pointer; background: white;">
-                <i class="fas fa-print"></i> Print Report
-            </button>
-        </header>
+        <div style="margin-bottom: 30px;">
+            <h1 style="margin:0;">Delivery History</h1>
+            <p style="color:#64748b;">Comprehensive log of your completed transport services.</p>
+        </div>
 
-        <?php if ($history): ?>
-            <table class="history-table">
-                <thead>
-                    <tr>
-                        <th>Date</th>
-                        <th>Product</th>
-                        <th>Farmer</th>
-                        <th>Location</th>
-                        <th>Weight</th>
-                        <th>Earnings (ETB)</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($history as $row): ?>
-                    <tr>
-                        <td><?php echo date('M d, Y', strtotime($row['completion_date'])); ?></td>
-                        <td><strong><?php echo htmlspecialchars($row['crop_name']); ?></strong></td>
-                        <td><?php echo htmlspecialchars($row['farmer_name']); ?></td>
-                        <td><?php echo htmlspecialchars($row['location']); ?></td>
-                        <td><?php echo number_format($row['quantity']); ?> KG</td>
-                        <td style="font-weight: bold;">+<?php echo number_format($row['bid_amount'], 2); ?></td>
-                        <td><span class="status-pill">COMPLETED</span></td>
-                    </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        <?php else: ?>
-            <div style="text-align: center; padding: 100px; background: white; border-radius: 20px;">
-                <i class="fas fa-folder-open" style="font-size: 4rem; color: #cbd5e1; margin-bottom: 20px;"></i>
-                <h2 style="color: #94a3b8;">No history found.</h2>
-                <p style="color: #94a3b8;">Once you complete a trip, it will appear here.</p>
+        <div class="stats-grid">
+            <div class="card highlight">
+                <i class="fas fa-coins"></i>
+                <h2>ETB <?php echo number_format($stats['total_revenue'] ?? 0, 2); ?></h2>
+                <p>Total Lifetime Earnings</p>
             </div>
-        <?php endif; ?>
-    </main>
+            <div class="card">
+                <i class="fas fa-truck-loading"></i>
+                <h2><?php echo $stats['total_trips'] ?? 0; ?></h2>
+                <p>Deliveries Completed</p>
+            </div>
+            <div class="card">
+                <i class="fas fa-chart-bar"></i>
+                <h2>ETB <?php echo number_format($stats['avg_income'] ?? 0, 0); ?></h2>
+                <p>Average Earnings/Trip</p>
+            </div>
+        </div>
+
+        <div class="table-section">
+            <div class="table-header">
+                <h3>Detailed Job Logs</h3>
+            </div>
+
+            <?php if (count($history) > 0): ?>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Crop & Date</th>
+                            <th>Route (Origin ➔ Destination)</th>
+                            <th>Trader</th>
+                            <th>Payment</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach($history as $trip): ?>
+                        <tr>
+                            <td>
+                                <span class="crop-badge"><?php echo htmlspecialchars($trip['crop_name']); ?></span><br>
+                                <small style="color:#94a3b8"><?php echo date('M d, Y', strtotime($trip['delivery_date'])); ?></small>
+                            </td>
+                            <td class="route-info">
+                                <strong>From:</strong> <?php echo htmlspecialchars($trip['origin']); ?><br>
+                                <strong>To:</strong> <?php echo htmlspecialchars($trip['destination']); ?>
+                            </td>
+                            <td><?php echo htmlspecialchars($trip['trader_name']); ?></td>
+                            <td class="amount">ETB <?php echo number_format($trip['bid_amount'], 2); ?></td>
+                            <td><span class="status-pill">COMPLETED</span></td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            <?php else: ?>
+                <div style="text-align:center; padding: 40px; color:#94a3b8;">
+                    <i class="fas fa-history" style="font-size:3rem; margin-bottom:15px;"></i>
+                    <p>No completed deliveries found in your history yet.</p>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
 
 </body>
 </html>

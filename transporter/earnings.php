@@ -88,7 +88,7 @@ try {
         <h2>ETHIO-FARM</h2>
         <ul class="nav-links">
             <a href="dashboard.php"><li><i class="fas fa-chart-pie"></i> Dashboard</li></a>
-            <a href="available_loads.php"><li><i class="fas fa-truck-loading"></i> Available Loads</li></a>
+            <a href="load_details.php"><li><i class="fas fa-truck-loading"></i> Available Loads</li></a>
             <a href="my_trips.php"><li><i class="fas fa-route"></i> My Active Trips</li></a>
             <a href="history.php"><li><i class="fas fa-history"></i> Delivery History</li></a>
             <a href="earnings.php" class="active"><li><i class="fas fa-wallet"></i> My Earnings</li></a>

@@ -1,22 +1,35 @@
 <?php
 // 1. የቋንቋ እና የዳታቤዝ ፋይሎችን መጥራት
+session_start();
 require_once '../language_config.php'; 
 require_once '../db/Database.php';
 
-// 2. ዳታቤዝ ግንኙነት መፍጠር
+// 2. Check if user is logged in and is admin
+if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
+    header("Location: ../index.php");
+    exit();
+}
+
+// 3. ዳታቤዝ ግንኙነት መፍጠር
 $database = new Database();
 $db = $database->getConnection();
 
-// 3. ፈቃድ የሚጠብቁ ተጠቃሚዎችን መውሰድ
+// 4. ፈቃድ የሚጠብቁ ተጠቃሚዎችን መውሰድ
 $query = "SELECT id, fullname, role, digital_id, biz_license, land_license, plate_number FROM users WHERE status = 'pending' ORDER BY created_at DESC";
 $stmt = $db->prepare($query);
 $stmt->execute();
 $pending_users = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// 4. ጠቅላላ ተጠቃሚዎችን መቁጠር
+// 5. ጠቅላላ ተጠቃሚዎችን መቁጠር
 $t_stmt = $db->prepare("SELECT COUNT(*) as total FROM users");
 $t_stmt->execute();
 $total_count = $t_stmt->fetch(PDO::FETCH_ASSOC)['total'];
+
+// 6. በሚና የተከፋፈሉ ተጠቃሚዎችን መቁጠር
+$farmers_count      = $db->query("SELECT COUNT(*) FROM users WHERE role = 'farmer'")->fetchColumn();
+$traders_count      = $db->query("SELECT COUNT(*) FROM users WHERE role = 'trader'")->fetchColumn();
+$consumers_count    = $db->query("SELECT COUNT(*) FROM users WHERE role = 'consumer'")->fetchColumn();
+$transporters_count = $db->query("SELECT COUNT(*) FROM users WHERE role = 'transporter'")->fetchColumn();
 ?>
 
 <!DOCTYPE html>
@@ -92,6 +105,10 @@ $total_count = $t_stmt->fetch(PDO::FETCH_ASSOC)['total'];
                 <a href="?lang=am" class="<?php echo $lang == 'am' ? 'active-lang' : ''; ?>">አማ</a>
             </div>
             
+            <a href="reset_password.php" class="logout-btn" style="background: #3b82f6; margin-right: 10px;">
+                <i class="fas fa-key"></i> <?php echo $lang == 'am' ? 'ይለፍ ቃል ቀይር' : 'Change Password'; ?>
+            </a>
+            
             <a href="../logout.php" class="logout-btn">
                 <?php echo $text[$lang]['logout']; ?> <i class="fas fa-sign-out-alt"></i>
             </a>
@@ -111,8 +128,20 @@ $total_count = $t_stmt->fetch(PDO::FETCH_ASSOC)['total'];
                 <p style="color:orange;"><?php echo count($pending_users); ?></p>
             </div>
             <div class="card">
-                <h3>ACTIVE TRADES</h3>
-                <p>0</p>
+                <h3>ገበሬዎች (Farmers)</h3>
+                <p><?php echo number_format($farmers_count); ?></p>
+            </div>
+            <div class="card">
+                <h3>ነጋዴዎች (Traders)</h3>
+                <p><?php echo number_format($traders_count); ?></p>
+            </div>
+            <div class="card">
+                <h3>ደንበኞች (Consumers)</h3>
+                <p><?php echo number_format($consumers_count); ?></p>
+            </div>
+            <div class="card">
+                <h3>አጓጓዦች (Transporters)</h3>
+                <p><?php echo number_format($transporters_count); ?></p>
             </div>
             <div class="card">
                 <h3><?php echo $text[$lang]['health']; ?></h3>

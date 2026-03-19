@@ -1,9 +1,7 @@
 <?php
-session_start(); // ሴሽኑን ጀምር
-session_unset(); // ሁሉንም የሴሽን መረጃዎች ሰርዝ
-session_destroy(); // ሴሽኑን ሙሉ በሙሉ አጥፋ
-
-// ተጠቃሚውን ወደ ዋናው የመግቢያ ገጽ መመለስ
+session_start();
+session_unset(); // All session variables are cleared
+session_destroy(); // The session itself is destroyed
 header("Location: index.php");
 exit();
 ?>
